@@ -7,7 +7,14 @@
  * detects crawler user-agents, fetches the blog post data from Supabase,
  * and injects the correct og:title, og:description, and og:image into the
  * HTML before returning it.
+ *
+ * It also stamps the real HTTP status on not-found pages. Pages serves the
+ * index.html shell with a 200 for any unmatched path, so the SPA's 404 and
+ * "Post not found" screens used to render under a 200 — a Soft 404 to Google
+ * (fleet #294). See ./routes.ts for how a path is classified.
  */
+
+import { resolveNotFoundStatus } from "./routes";
 
 interface Env {
   SUPABASE_URL: string;
@@ -127,7 +134,13 @@ function rewriteMetaTags(
   return html;
 }
 
-export const onRequest: PagesFunction<Env> = async (context) => {
+/**
+ * The original behaviour: serve the asset-server response, rewriting OG meta
+ * tags first when a social crawler asks for a real blog post.
+ */
+const renderPage = async (
+  context: Parameters<PagesFunction<Env>>[0]
+): Promise<Response> => {
   const { request, next, env } = context;
   const ua = request.headers.get("user-agent") || "";
 
@@ -181,6 +194,29 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
   return new Response(rewritten, {
     status: response.status,
+    headers: response.headers,
+  });
+};
+
+export const onRequest: PagesFunction<Env> = async (context) => {
+  const pathname = new URL(context.request.url).pathname;
+
+  // Work out the correct status before serving, so an unmatched path returns
+  // 404 (or 410 for a retired legacy URL) instead of a 200 shell.
+  const notFoundStatus = await resolveNotFoundStatus(pathname, context.env);
+
+  const response = await renderPage(context);
+
+  // Only override a 200. Redirects and the asset server's own errors stand.
+  if (notFoundStatus === null || response.status !== 200) {
+    return response;
+  }
+
+  // Same body, so visitors still get the client-rendered not-found screen —
+  // only the status line changes, which is what crawlers read.
+  return new Response(response.body, {
+    status: notFoundStatus,
+    statusText: notFoundStatus === 410 ? "Gone" : "Not Found",
     headers: response.headers,
   });
 };
