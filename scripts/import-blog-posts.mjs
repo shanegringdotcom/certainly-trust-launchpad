@@ -2,8 +2,11 @@ import { createClient } from "@supabase/supabase-js";
 import { readFileSync } from "fs";
 
 const SUPABASE_URL = "https://mgjhcfimddvtvsfenjry.supabase.co";
-const SUPABASE_KEY =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1namhjZmltZGR2dHZzZmVuanJ5Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3MzQ5MzgyNiwiZXhwIjoyMDg5MDY5ODI2fQ.OyNiGFRX2OLNttJJIh0KIXdk2UEJ12UG6951UIOeQwY";
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+if (!SUPABASE_KEY) {
+  console.error("Set SUPABASE_SERVICE_ROLE_KEY before running this script.");
+  process.exit(1);
+}
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
